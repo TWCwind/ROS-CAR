@@ -31,6 +31,7 @@ struct ControllerConfig {
   double wheelbase_m{2.8};
   double cruise_speed_mps{8.0};
   double max_front_wheel_rad{0.45};
+  double max_lateral_accel_mps2{2.5};
   double comfortable_brake_mps2{3.0};
   double goal_tolerance_m{0.6};
   double speed_gain{0.7};

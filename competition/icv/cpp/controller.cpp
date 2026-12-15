@@ -132,7 +132,8 @@ double forwardSteeringAngle(const Point& target, double wheelbase_m) {
 
 LaneFollower::LaneFollower(ControllerConfig config) : config_(config) {
   const double values[] = {config_.wheelbase_m, config_.cruise_speed_mps,
-      config_.max_front_wheel_rad, config_.comfortable_brake_mps2,
+      config_.max_front_wheel_rad, config_.max_lateral_accel_mps2,
+      config_.comfortable_brake_mps2,
       config_.goal_tolerance_m, config_.speed_gain};
   for (double value : values) {
     if (!std::isfinite(value) || value <= 0.0) {
@@ -181,11 +182,19 @@ ControlCommand LaneFollower::step(const VehicleState& state,
   const double steering = clamp(
       forwardSteeringAngle(target, config_.wheelbase_m),
       -config_.max_front_wheel_rad, config_.max_front_wheel_rad);
+  const double curvature_per_m =
+      std::abs(std::tan(steering) / config_.wheelbase_m);
+  double curve_speed_limit = config_.cruise_speed_mps;
+  if (curvature_per_m > 1e-9) {
+    curve_speed_limit =
+        std::sqrt(config_.max_lateral_accel_mps2 / curvature_per_m);
+  }
   const double stopping_room = std::max(
       0.0, projection.remaining_m - config_.goal_tolerance_m);
   const double desired_speed = std::min(
       config_.cruise_speed_mps,
-      std::sqrt(2.0 * config_.comfortable_brake_mps2 * stopping_room));
+      std::min(curve_speed_limit,
+          std::sqrt(2.0 * config_.comfortable_brake_mps2 * stopping_room)));
   const double speed_error = desired_speed - state.speed_mps;
   return {steering,
       clamp(config_.speed_gain * speed_error, 0.0, 1.0),
