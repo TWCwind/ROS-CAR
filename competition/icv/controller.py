@@ -6,7 +6,7 @@ All units and frames here are internal conventions, not a SimOne SDK binding.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import cos, hypot, isfinite, sin, sqrt
+from math import cos, hypot, isfinite, sin, sqrt, tan
 from typing import Sequence
 
 from path_tracking import Point, forward_steering_angle, lookahead_distance, select_lookahead_point
@@ -32,6 +32,7 @@ class ControllerConfig:
     wheelbase_m: float = 2.8
     cruise_speed_mps: float = 8.0
     max_front_wheel_rad: float = 0.45
+    max_lateral_accel_mps2: float = 2.5
     comfortable_brake_mps2: float = 3.0
     goal_tolerance_m: float = 0.6
     speed_gain: float = 0.7
@@ -69,7 +70,8 @@ class LaneFollower:
     def __init__(self, config: ControllerConfig = ControllerConfig()) -> None:
         if any(not isfinite(v) or v <= 0 for v in (
             config.wheelbase_m, config.cruise_speed_mps, config.max_front_wheel_rad,
-            config.comfortable_brake_mps2, config.goal_tolerance_m, config.speed_gain,
+            config.max_lateral_accel_mps2, config.comfortable_brake_mps2,
+            config.goal_tolerance_m, config.speed_gain,
         )):
             raise ValueError("controller configuration must contain positive finite values")
         self.config = config
@@ -110,9 +112,14 @@ class LaneFollower:
             -self.config.max_front_wheel_rad,
             self.config.max_front_wheel_rad,
         )
+        curvature_per_m = abs(tan(steer) / self.config.wheelbase_m)
+        curve_speed_limit = self.config.cruise_speed_mps
+        if curvature_per_m > 1e-9:
+            curve_speed_limit = sqrt(self.config.max_lateral_accel_mps2 / curvature_per_m)
         stopping_room = max(0.0, remaining - self.config.goal_tolerance_m)
         desired_speed = min(
             self.config.cruise_speed_mps,
+            curve_speed_limit,
             sqrt(2.0 * self.config.comfortable_brake_mps2 * stopping_room),
         )
         speed_error = desired_speed - state.speed_mps
